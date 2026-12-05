@@ -1,0 +1,36 @@
+suite: test metrics services
+templates:
+  - service.yaml
+tests:
+  - it: exposes the Windows pods' metrics to the ServiceMonitor
+    set:
+      windows.enabled: true
+    asserts:
+      - containsDocument:
+          kind: Service
+          apiVersion: v1
+          name: RELEASE-NAME-spegel-windows-metrics
+          any: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-spegel-windows-metrics
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: spegel-windows
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-spegel-windows-metrics
+      - equal:
+          path: spec.ports[0].targetPort
+          value: metrics
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-spegel-windows-metrics
+  - it: renders no Windows metrics Service without Windows pods
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: RELEASE-NAME-spegel-windows-metrics
