@@ -17,6 +17,7 @@ import (
 	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/core/events"
 	"github.com/containerd/containerd/v2/core/images"
+	"github.com/containerd/containerd/v2/pkg/labels"
 	"github.com/containerd/containerd/v2/plugins"
 	"github.com/containerd/errdefs"
 	"github.com/containerd/typeurl/v2"
@@ -248,10 +249,23 @@ func (c *Containerd) Descriptor(ctx context.Context, dgst digest.Digest) (store.
 		c.mediaTypeIdx.Add(dgst, mt)
 	}
 
+	var repositories []string
+	for key, list := range info.Labels {
+		registry, ok := strings.CutPrefix(key, labels.LabelDistributionSource+".")
+		if !ok || registry == "" {
+			continue
+		}
+		for repository := range strings.SplitSeq(list, ",") {
+			if repository != "" {
+				repositories = append(repositories, registry+"/"+repository)
+			}
+		}
+	}
 	desc := store.Descriptor{
-		Size:      info.Size,
-		Digest:    dgst,
-		MediaType: mt,
+		Repositories: repositories,
+		Size:         info.Size,
+		Digest:       dgst,
+		MediaType:    mt,
 	}
 	return desc, nil
 }

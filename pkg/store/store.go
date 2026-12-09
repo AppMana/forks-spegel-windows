@@ -20,7 +20,10 @@ type Descriptor struct {
 	// Digest identifies the content by its cryptographic digest.
 	Digest digest.Digest `json:"digest"`
 
-	// MediaType describes the format of the content.
+	// Repositories records distribution sources known to the local provider.
+	Repositories []string `json:"-"`
+
+	// Size is the content length in bytes.
 	Size int64 `json:"size"`
 }
 

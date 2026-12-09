@@ -48,7 +48,7 @@ func ProviderConformance(t *testing.T, provider store.Provider, cfg ProviderConf
 
 	desc, err = provider.Descriptor(t.Context(), cfg.ExistingDescriptor.Digest)
 	require.NoError(t, err)
-	require.EqualT(t, cfg.ExistingDescriptor, desc)
+	require.Equal(t, cfg.ExistingDescriptor, desc)
 	rc, err = provider.Open(t.Context(), cfg.ExistingDescriptor.Digest)
 	require.NoError(t, err)
 	b, err := io.ReadAll(rc)

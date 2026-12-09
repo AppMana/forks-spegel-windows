@@ -29,6 +29,26 @@ import (
 	"github.com/spegel-org/spegel/pkg/store/storetest"
 )
 
+func TestRepositoryDescriptorRequiresRecordedSource(t *testing.T) {
+	content := storetest.Content{Data: []byte("fixture"), Repositories: []string{"registry.test/project/source"}}
+	unknown := storetest.Content{Data: []byte("imported")}
+	r := &Registry{provider: storetest.NewProvider([]storetest.Content{content, unknown}, nil), filters: []oci.Filter{oci.RegexFilter{Regex: regexp.MustCompile(":latest$")}}}
+	for _, tc := range []struct {
+		registry, repo string
+		digest         digest.Digest
+		allowed        bool
+	}{
+		{"registry.test", "project/source", content.Digest(), true},
+		{"registry.test", "another/source", content.Digest(), false},
+		{"other.test", "project/source", content.Digest(), false},
+		{"", "project/source", content.Digest(), false},
+		{"registry.test", "project/source", unknown.Digest(), false},
+	} {
+		_, err := r.repositoryDescriptor(t.Context(), oci.DistributionPath{Reference: oci.Reference{Registry: tc.registry, Repository: tc.repo, Digest: tc.digest}})
+		require.Equal(t, tc.allowed, err == nil)
+	}
+}
+
 func TestMain(m *testing.M) {
 	goleak.VerifyTestMain(m)
 }

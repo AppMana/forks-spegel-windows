@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -478,6 +479,19 @@ func (r *Registry) raceFetch(ctx context.Context, iterator *routing.Iterator, di
 	}
 }
 
+// With registry filters, local content may only be served in a repository
+// that containerd recorded when pulling it.
+func (r *Registry) repositoryDescriptor(ctx context.Context, dist oci.DistributionPath) (store.Descriptor, error) {
+	desc, err := r.provider.Descriptor(ctx, dist.Digest)
+	if err != nil {
+		return store.Descriptor{}, err
+	}
+	if len(r.filters) != 0 && !slices.Contains(desc.Repositories, dist.Registry+"/"+dist.Repository) {
+		return store.Descriptor{}, store.ErrNotFound
+	}
+	return desc, nil
+}
+
 func (r *Registry) manifestHandler(ctx context.Context, dist oci.DistributionPath, rw httpx.ResponseWriter) {
 	rw.SetAttrs(HandlerAttrKey, "manifest")
 
@@ -490,7 +504,7 @@ func (r *Registry) manifestHandler(ctx context.Context, dist oci.DistributionPat
 		}
 		dist.Digest = dgst
 	}
-	desc, err := r.provider.Descriptor(ctx, dist.Digest)
+	desc, err := r.repositoryDescriptor(ctx, dist)
 	if err != nil {
 		respErr := oci.NewDistributionError(oci.ErrCodeManifestUnknown, fmt.Sprintf("could not get manifest %s", dist.Digest), nil)
 		rw.WriteError(http.StatusNotFound, errors.Join(respErr, err))
@@ -529,7 +543,7 @@ func (r *Registry) manifestHandler(ctx context.Context, dist oci.DistributionPat
 func (r *Registry) blobHandler(ctx context.Context, dist oci.DistributionPath, rw httpx.ResponseWriter) {
 	rw.SetAttrs(HandlerAttrKey, "blob")
 
-	desc, err := r.provider.Descriptor(ctx, dist.Digest)
+	desc, err := r.repositoryDescriptor(ctx, dist)
 	if err != nil {
 		respErr := oci.NewDistributionError(oci.ErrCodeBlobUnknown, fmt.Sprintf("could not get blob %s", dist.Digest), nil)
 		rw.WriteError(http.StatusNotFound, errors.Join(respErr, err))

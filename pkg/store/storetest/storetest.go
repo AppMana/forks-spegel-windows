@@ -16,12 +16,13 @@ import (
 var _ store.Provider = &Provider{}
 
 type Content struct {
-	MediaType string
-	Data      []byte
+	Repositories []string
+	MediaType    string
+	Data         []byte
 }
 
 func (c Content) Descriptor() store.Descriptor {
-	return store.Descriptor{Digest: c.Digest(), MediaType: c.MediaType, Size: c.Size()}
+	return store.Descriptor{Repositories: c.Repositories, Digest: c.Digest(), MediaType: c.MediaType, Size: c.Size()}
 }
 
 func (c Content) Size() int64 {
