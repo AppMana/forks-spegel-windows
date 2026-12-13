@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -29,11 +30,15 @@ const (
 // Refer to containerd registry configuration documentation for more information about required configuration.
 // https://github.com/containerd/containerd/blob/main/docs/cri/config.md#registry-configuration
 // https://github.com/containerd/containerd/blob/main/docs/hosts.md#registry-configuration---examples
-func AddMirrorConfiguration(ctx context.Context, configPath string, mirroredRegistries, mirrorTargets []string, resolveTags, prependExisting bool, userinfo *url.Userinfo) error {
+func AddMirrorConfiguration(ctx context.Context, configPath string, mirroredRegistries, mirrorTargets, pullOnlyRegistries []string, resolveTags, prependExisting bool, userinfo *url.Userinfo) error {
 	log := logr.FromContextOrDiscard(ctx)
 
 	// Parse and verify mirror urls.
 	parsedMirroredRegistries, err := oci.ParseRegistries(mirroredRegistries, true)
+	if err != nil {
+		return err
+	}
+	parsedPullOnlyRegistries, err := oci.ParseRegistries(pullOnlyRegistries, false)
 	if err != nil {
 		return err
 	}
@@ -62,7 +67,11 @@ func AddMirrorConfiguration(ctx context.Context, configPath string, mirroredRegi
 		capabilities = append(capabilities, "resolve")
 	}
 	for _, mr := range parsedMirroredRegistries {
-		templatedHosts, err := templateHosts(mr, parsedMirrorTargets, capabilities, userinfo)
+		registryCapabilities := capabilities
+		if slices.Contains(parsedPullOnlyRegistries, mr) {
+			registryCapabilities = []string{"pull"}
+		}
+		templatedHosts, err := templateHosts(mr, parsedMirrorTargets, registryCapabilities, userinfo)
 		if err != nil {
 			return err
 		}

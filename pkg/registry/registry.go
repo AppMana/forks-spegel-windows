@@ -196,7 +196,10 @@ func (r *Registry) registryHandler(rw httpx.ResponseWriter, req *http.Request) {
 		rw.SetAttrs(RegistryAttrKey, dist.Registry)
 	}
 
-	if oci.MatchesFilter(dist.Reference, r.filters) {
+	// Filtered references resolve tags and manifests at their upstream, with
+	// the puller's credentials. Their blobs may still come from peers by digest:
+	// a client can only learn those digests from a manifest it was allowed to read.
+	if dist.Kind != oci.DistributionKindBlob && oci.MatchesFilter(dist.Reference, r.filters) {
 		rw.WriteError(http.StatusNotFound, fmt.Errorf("request %s is filtered out by registry filters", dist.String()))
 		return
 	}
