@@ -52,10 +52,30 @@ func TestMirrorConfiguration(t *testing.T) {
 		userinfo            *url.Userinfo
 		mirroredRegistries  []string
 		mirrorTargets       []string
+		pullOnlyRegistries  []string
 		resolveTags         bool
 		createConfigPathDir bool
 		prependExisting     bool
 	}{
+		{
+			name:               "pull only registries never resolve tags at the mirror",
+			resolveTags:        true,
+			mirroredRegistries: []string{"https://docker.io", "https://lfs.example"},
+			pullOnlyRegistries: []string{"https://lfs.example"},
+			mirrorTargets:      []string{"http://127.0.0.1:5000"},
+			expectedFiles: map[string]string{
+				"docker.io/hosts.toml": `server = 'https://registry-1.docker.io'
+
+[host.'http://127.0.0.1:5000']
+capabilities = ['pull', 'resolve']
+dial_timeout = '200ms'`,
+				"lfs.example/hosts.toml": `server = 'https://lfs.example'
+
+[host.'http://127.0.0.1:5000']
+capabilities = ['pull']
+dial_timeout = '200ms'`,
+			},
+		},
 		{
 			name:               "multiple mirrors targets",
 			resolveTags:        true,
@@ -369,7 +389,7 @@ Authorization = 'Basic aGVsbG86d29ybGQ='`,
 				err = os.WriteFile(path, []byte(v), 0o644)
 				require.NoError(t, err)
 			}
-			err := AddMirrorConfiguration(t.Context(), registryConfigPath, tt.mirroredRegistries, tt.mirrorTargets, tt.resolveTags, tt.prependExisting, tt.userinfo)
+			err := AddMirrorConfiguration(t.Context(), registryConfigPath, tt.mirroredRegistries, tt.mirrorTargets, tt.pullOnlyRegistries, tt.resolveTags, tt.prependExisting, tt.userinfo)
 			require.NoError(t, err)
 			ok, err := dirExists(filepath.Join(registryConfigPath, "_backup"))
 			require.NoError(t, err)
@@ -442,7 +462,7 @@ Authorization = ['Basic Zm9vOmJhcg==']`
 				err = os.WriteFile(fp, []byte(tt.existingContent), tt.existingMode)
 				require.NoError(t, err)
 			}
-			err := AddMirrorConfiguration(t.Context(), registryConfigPath, []string{"https://foo.bar:5000"}, []string{"http://127.0.0.1:5000"}, true, tt.prependExisting, nil)
+			err := AddMirrorConfiguration(t.Context(), registryConfigPath, []string{"https://foo.bar:5000"}, []string{"http://127.0.0.1:5000"}, nil, true, tt.prependExisting, nil)
 			require.NoError(t, err)
 			info, err := os.Stat(fp)
 			require.NoError(t, err)
