@@ -49,6 +49,41 @@ func TestRepositoryDescriptorRequiresRecordedSource(t *testing.T) {
 	}
 }
 
+func TestFilteredRepositoriesServeOnlyBlobsByDigest(t *testing.T) {
+	t.Parallel()
+
+	layer := storetest.Content{MediaType: "application/vnd.oci.image.layer.v1.tar", Data: []byte("source layer"), Repositories: []string{"lfs.example/r/one"}}
+	manifest := storetest.Content{MediaType: "application/vnd.oci.image.manifest.v1+json", Data: []byte(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[]}`), Repositories: []string{"lfs.example/r/one"}}
+	public := storetest.Content{MediaType: "application/vnd.oci.image.manifest.v1+json", Data: []byte(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{}}`), Repositories: []string{"docker.io/library/app"}}
+	provider := storetest.NewProvider([]storetest.Content{layer, manifest, public}, map[string]digest.Digest{
+		"lfs.example/r/one:commit": manifest.Digest(),
+		"docker.io/library/app:1":  public.Digest(),
+	})
+	filters := []oci.Filter{oci.RegexFilter{Regex: regexp.MustCompile(`:latest$`)}, oci.RegexFilter{Regex: regexp.MustCompile(`^lfs\.example/`)}}
+	reg, err := NewRegistry(provider, routing.NewMemoryRouter(map[string][]routing.Peer{}, routing.Peer{}), WithRegistryFilters(filters))
+	require.NoError(t, err)
+	handler := reg.Handler(logr.Discard())
+
+	for _, tc := range []struct {
+		path   string
+		status int
+	}{
+		{"/v2/r/one/blobs/" + layer.Digest().String() + "?ns=lfs.example", http.StatusOK},
+		{"/v2/r/two/blobs/" + layer.Digest().String() + "?ns=lfs.example", http.StatusNotFound},
+		{"/v2/r/one/manifests/" + manifest.Digest().String() + "?ns=lfs.example", http.StatusNotFound},
+		{"/v2/r/one/blobs/" + manifest.Digest().String() + "?ns=lfs.example", http.StatusNotFound},
+		{"/v2/r/one/manifests/commit?ns=lfs.example", http.StatusNotFound},
+		{"/v2/library/app/manifests/" + public.Digest().String() + "?ns=docker.io", http.StatusOK},
+		{"/v2/library/app/manifests/1?ns=docker.io", http.StatusOK},
+	} {
+		for _, method := range []string{http.MethodHead, http.MethodGet} {
+			rw := httptest.NewRecorder()
+			handler.ServeHTTP(rw, httptest.NewRequestWithContext(t.Context(), method, "http://localhost"+tc.path, nil))
+			require.Equal(t, tc.status, rw.Result().StatusCode, "%s %s", method, tc.path)
+		}
+	}
+}
+
 func TestMain(m *testing.M) {
 	goleak.VerifyTestMain(m)
 }
